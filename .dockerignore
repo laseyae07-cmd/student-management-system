@@ -1,0 +1,13 @@
+# Keep these out of the Docker build: they're not needed, they're big, or they're secret
+.git
+node_modules
+.next
+cache
+.env
+.env.*
+!.env.example
+npm-debug.log*
+*.tsbuildinfo
+Dockerfile
+.dockerignore
+docker-compose.yml
