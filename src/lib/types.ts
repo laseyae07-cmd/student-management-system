@@ -58,3 +58,16 @@ export type Stats = {
   recentStudents: { id: string; studentNo: string; firstName: string; lastName: string; createdAt: string }[];
   topCourses: { id: string; code: string; title: string; capacity: number; enrollmentCount: number }[];
 };
+
+export type MyEnrollment = {
+  id: string;
+  enrolledAt: string;
+  course: {
+    id: string;
+    code: string;
+    title: string;
+    description: string | null;
+    credits: number;
+    status: CourseStatus;
+  };
+};
