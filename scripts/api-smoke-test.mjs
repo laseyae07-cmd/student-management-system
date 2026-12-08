@@ -100,6 +100,29 @@ check("update student", r.status === 200 && r.data.data.phone === "0771234567", 
 r = await call("POST", "/api/enrollments", { token: admin, body: { studentId, courseId } });
 check("enroll student", r.status === 201, r.data);
 const enrollmentId = r.data?.data?.id;
+
+// --- Student self-service (logged in as the new student) ---
+const me = await login(email, "Password1");
+r = await call("GET", "/api/me/profile", { token: admin });
+check("admin calling student API -> 403", r.status === 403, r.data);
+r = await call("GET", "/api/me/profile", { token: me });
+check("student sees own profile", r.status === 200 && r.data.data.id === studentId, r.data);
+r = await call("PATCH", "/api/me/profile", {
+  token: me,
+  body: { address: "12 Galle Road, Colombo", studentNo: "HACKED", status: "ACTIVE" },
+});
+check(
+  "student updates own profile (studentNo and status can't be changed)",
+  r.status === 200 && r.data.data.address === "12 Galle Road, Colombo" && r.data.data.studentNo !== "HACKED" && r.data.data.status === "GRADUATED",
+  r.data,
+);
+r = await call("GET", "/api/me/courses", { token: me });
+check("student sees own courses", r.status === 200 && r.data.data.some((e) => e.course.id === courseId), r.data);
+r = await call("POST", "/api/me/password", { token: me, body: { currentPassword: "wrong-password", newPassword: "NewPassword1" } });
+check("wrong current password -> 400", r.status === 400, r.data);
+r = await call("POST", "/api/me/password", { token: me, body: { currentPassword: "Password1", newPassword: "NewPassword1" } });
+check("change own password", r.status === 200, r.data);
+check("log in with the new password", Boolean(await login(email, "NewPassword1")));
 r = await call("POST", "/api/enrollments", { token: admin, body: { studentId, courseId } });
 check("enroll same student twice -> 409", r.status === 409, r.data);
 r = await call("GET", "/api/students?search=STU0001", { token: admin });
