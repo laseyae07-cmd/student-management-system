@@ -1,6 +1,10 @@
 "use client";
 
+import Link from "next/link";
 import { useState, type FormEvent } from "react";
+import { Brand } from "@/components/brand";
+import { RegisterMotif } from "@/components/register-motif";
+import { ErrorMessage, Field, Input, buttonStyles } from "@/components/ui";
 
 export default function LoginPage() {
   const [email, setEmail] = useState("");
@@ -33,58 +37,68 @@ export default function LoginPage() {
       const target = next && next.startsWith("/") && !next.startsWith("//") ? next : home;
       window.location.assign(target);
     } catch {
-      setError("Could not reach the server. Please try again.");
+      setError("Could not reach the server. Check your connection and try again.");
     } finally {
       setLoading(false);
     }
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center p-4">
-      <form onSubmit={handleSubmit} className="w-full max-w-sm space-y-5 rounded-xl bg-white p-8 shadow-md">
+    <main className="grid min-h-screen lg:grid-cols-[1.1fr_1fr]">
+      {/* Left: the brand panel (only on large screens) */}
+      <section className="hidden flex-col justify-between bg-register p-12 text-white lg:flex">
+        <Brand dark />
         <div>
-          <h1 className="text-2xl font-bold">Student Management System</h1>
-          <p className="mt-1 text-sm text-gray-500">Sign in to continue</p>
-        </div>
-
-        <label className="block">
-          <span className="text-sm font-medium text-gray-700">Email</span>
-          <input
-            type="email"
-            required
-            autoComplete="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
-          />
-        </label>
-
-        <label className="block">
-          <span className="text-sm font-medium text-gray-700">Password</span>
-          <input
-            type="password"
-            required
-            autoComplete="current-password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
-          />
-        </label>
-
-        {error && (
-          <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">
-            {error}
+          <RegisterMotif />
+          <h1 className="mt-10 max-w-md text-4xl leading-tight font-semibold tracking-tight">
+            Every student and every course, in one register.
+          </h1>
+          <p className="mt-4 max-w-md text-white/70">
+            Admins manage students, courses and enrollments. Students see their courses and keep their profile up to
+            date.
           </p>
-        )}
+        </div>
+        <Link href="/docs" className="w-fit text-sm text-white/60 hover:text-white hover:underline">
+          API documentation
+        </Link>
+      </section>
 
-        <button
-          type="submit"
-          disabled={loading}
-          className="w-full rounded-md bg-blue-600 px-4 py-2 font-medium text-white hover:bg-blue-700 disabled:opacity-50"
-        >
-          {loading ? "Signing in..." : "Sign in"}
-        </button>
-      </form>
+      {/* Right: the sign-in form */}
+      <section className="flex items-center justify-center p-6">
+        <div className="w-full max-w-sm">
+          <div className="mb-10 lg:hidden">
+            <Brand />
+          </div>
+
+          <h2 className="text-2xl font-semibold tracking-tight">Sign in</h2>
+          <p className="mt-1 text-muted">Use your admin or student account.</p>
+
+          <form onSubmit={handleSubmit} className="mt-8 space-y-5">
+            <Field label="Email">
+              <Input type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+            </Field>
+            <Field label="Password">
+              <Input
+                type="password"
+                required
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+            </Field>
+
+            <ErrorMessage message={error} />
+
+            <button type="submit" disabled={loading} className={`${buttonStyles.primary} w-full py-2.5`}>
+              {loading ? "Signing in..." : "Sign in"}
+            </button>
+          </form>
+
+          <Link href="/docs" className={`${buttonStyles.link} mt-8 inline-block lg:hidden`}>
+            API documentation
+          </Link>
+        </div>
+      </section>
     </main>
   );
 }
