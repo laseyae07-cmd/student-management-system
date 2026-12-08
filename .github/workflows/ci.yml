@@ -1,0 +1,73 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main, develop]
+
+jobs:
+  # 1. Lint, type-check and build (next build also checks TypeScript)
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx prisma generate
+      - run: npm run lint
+      - run: npm run build
+
+  # 2. Start the app against a real PostgreSQL database and run the API test script
+  api-tests:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: sms
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/sms?schema=public
+      # Throwaway secrets that only exist for this test run
+      JWT_ACCESS_SECRET: ci-only-access-secret-not-used-anywhere-else-0001
+      JWT_REFRESH_SECRET: ci-only-refresh-secret-not-used-anywhere-else-0002
+      COOKIE_SECURE: "false"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx prisma generate
+      - run: npx prisma migrate deploy
+      - run: npx prisma db seed
+      - run: npm run build
+      - name: Start the app
+        env:
+          HOSTNAME: 0.0.0.0
+          PORT: "3000"
+        run: |
+          node .next/standalone/server.js > app.log 2>&1 &
+          for i in $(seq 1 30); do
+            curl -sf http://localhost:3000/api/health && exit 0
+            sleep 2
+          done
+          echo "The app did not start in time"
+          cat app.log
+          exit 1
+      - run: npm run test:api
+      - name: Show app log if something failed
+        if: failure()
+        run: cat app.log || true
