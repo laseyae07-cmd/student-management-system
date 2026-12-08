@@ -1,0 +1,784 @@
+openapi: 3.1.0
+info:
+  title: Student Management System API
+  version: 1.0.0
+  description: |
+    REST API for the Student Management System.
+
+    **Authentication.** Call `POST /api/auth/login`. The response sets two httpOnly cookies
+    (`sms_access`, 15 minutes, and `sms_refresh`, 7 days) and also returns the access token in the body.
+    Every protected endpoint accepts either the cookie or an `Authorization: Bearer <accessToken>` header.
+    To try endpoints here: log in below, copy `accessToken`, click **Authorize** and paste it.
+
+    **Roles.** Admin endpoints return `403` for students. Student endpoints (`/api/me/...`) always use the
+    student from the token, never an id from the request.
+
+    **Errors** always look like `{ "error": { "code": "...", "message": "...", "details": ... } }`.
+    For validation errors (`400 VALIDATION_ERROR`), `details` lists the problems per field.
+
+    **Test accounts:** `admin@example.com` / `Admin@123` and `student1@example.com` / `Student@123`.
+servers:
+  - url: /
+    description: This server
+
+tags:
+  - name: Auth
+  - name: Students
+    description: Admin only
+  - name: Courses
+    description: Admin only
+  - name: Enrollments
+    description: Admin only
+  - name: Dashboard
+    description: Admin only
+  - name: Me
+    description: The logged-in student
+  - name: Health
+
+security:
+  - bearerAuth: []
+  - cookieAuth: []
+
+paths:
+  /api/auth/login:
+    post:
+      tags: [Auth]
+      summary: Log in
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LoginRequest" }
+            example: { email: admin@example.com, password: Admin@123 }
+      responses:
+        "200":
+          description: Logged in. Sets the `sms_access` and `sms_refresh` cookies.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LoginResponse" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401":
+          description: Wrong email or password (`INVALID_CREDENTIALS`)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /api/auth/refresh:
+    post:
+      tags: [Auth]
+      summary: Get a new token pair using the refresh cookie
+      description: |
+        Rotation: the refresh token is used once and replaced. Reusing an old refresh token revokes all of
+        that user's sessions. Reads the `sms_refresh` cookie.
+      security: []
+      responses:
+        "200":
+          description: New tokens issued and cookies updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  accessToken: { type: string }
+        "401":
+          description: Missing, expired, revoked or reused refresh token (`SESSION_EXPIRED`). Cookies are cleared.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /api/auth/logout:
+    post:
+      tags: [Auth]
+      summary: Log out
+      description: Revokes the refresh token and clears both cookies.
+      security: []
+      responses:
+        "200":
+          description: Logged out
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: { type: string, example: Logged out }
+
+  /api/auth/me:
+    get:
+      tags: [Auth]
+      summary: The logged-in user
+      responses:
+        "200":
+          description: The current user (and their student profile, for students)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user:
+                    type: object
+                    properties:
+                      id: { type: string }
+                      email: { type: string, format: email }
+                      role: { $ref: "#/components/schemas/Role" }
+                      student:
+                        type: [object, "null"]
+                        properties:
+                          id: { type: string }
+                          studentNo: { type: string }
+                          firstName: { type: string }
+                          lastName: { type: string }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /api/students:
+    get:
+      tags: [Students]
+      summary: List students (search, filters, sorting, pagination)
+      parameters:
+        - { name: search, in: query, description: "Matches first name, last name, student number or email", schema: { type: string } }
+        - { name: status, in: query, schema: { $ref: "#/components/schemas/StudentStatus" } }
+        - { name: courseId, in: query, description: Only students enrolled in this course, schema: { type: string } }
+        - { name: sortBy, in: query, schema: { type: string, enum: [createdAt, studentNo, lastName], default: createdAt } }
+        - { name: order, in: query, schema: { type: string, enum: [asc, desc], default: desc } }
+        - { $ref: "#/components/parameters/Page" }
+        - { $ref: "#/components/parameters/PageSize" }
+      responses:
+        "200":
+          description: One page of students
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/StudentListItem" }
+                  meta: { $ref: "#/components/schemas/PageMeta" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      tags: [Students]
+      summary: Create a student (and their login)
+      description: The student number (STU0001, STU0002, ...) is assigned automatically. Unknown fields such as `role` are ignored.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/StudentCreate" }
+            example:
+              firstName: Amaya
+              lastName: Silva
+              email: amaya.silva@example.com
+              password: Password123
+              phone: "0771234567"
+              dateOfBirth: "2004-03-21"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/Student" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /api/students/{id}:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    get:
+      tags: [Students]
+      summary: Get one student with their enrollments
+      responses:
+        "200":
+          description: The student
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/StudentDetail" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    patch:
+      tags: [Students]
+      summary: Update a student
+      description: Send only the fields to change. An empty string clears an optional field. A new password logs the student out everywhere.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/StudentUpdate" }
+            example: { phone: "0719876543", status: GRADUATED }
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/Student" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+    delete:
+      tags: [Students]
+      summary: Delete a student
+      description: Also deletes their login, enrollments and sessions.
+      responses:
+        "204": { description: Deleted }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/courses:
+    get:
+      tags: [Courses]
+      summary: List courses (search, filter, pagination)
+      parameters:
+        - { name: search, in: query, description: Matches course code or title, schema: { type: string } }
+        - { name: status, in: query, schema: { $ref: "#/components/schemas/CourseStatus" } }
+        - { $ref: "#/components/parameters/Page" }
+        - { $ref: "#/components/parameters/PageSize" }
+      responses:
+        "200":
+          description: One page of courses
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/CourseListItem" }
+                  meta: { $ref: "#/components/schemas/PageMeta" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      tags: [Courses]
+      summary: Create a course
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CourseCreate" }
+            example: { code: AI101, title: Introduction to AI, credits: 3, capacity: 40 }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/Course" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /api/courses/{id}:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    get:
+      tags: [Courses]
+      summary: Get one course with its enrolled students
+      responses:
+        "200":
+          description: The course
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/CourseDetail" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    patch:
+      tags: [Courses]
+      summary: Update a course
+      description: Capacity can't be set below the number of students already enrolled (`400 CAPACITY_TOO_LOW`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CourseUpdate" }
+            example: { capacity: 50, status: ARCHIVED }
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/Course" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+    delete:
+      tags: [Courses]
+      summary: Delete a course
+      description: Only allowed when no students are enrolled (otherwise `409 COURSE_HAS_STUDENTS`; archive it instead).
+      responses:
+        "204": { description: Deleted }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /api/enrollments:
+    post:
+      tags: [Enrollments]
+      summary: Enroll a student in a course
+      description: |
+        Fails with `409 ALREADY_ENROLLED`, `409 COURSE_FULL`, `400 COURSE_ARCHIVED`,
+        or `404` when the student or course doesn't exist.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [studentId, courseId]
+              properties:
+                studentId: { type: string }
+                courseId: { type: string }
+      responses:
+        "201":
+          description: Enrolled
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/Enrollment" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /api/enrollments/{id}:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    delete:
+      tags: [Enrollments]
+      summary: Remove a student from a course
+      responses:
+        "204": { description: Removed }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/admin/stats:
+    get:
+      tags: [Dashboard]
+      summary: Dashboard statistics
+      responses:
+        "200":
+          description: Totals, newest students and most popular courses
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/Stats" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /api/me/profile:
+    get:
+      tags: [Me]
+      summary: My profile (students only)
+      responses:
+        "200":
+          description: The logged-in student's profile
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/Student" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    patch:
+      tags: [Me]
+      summary: Update my profile (students only)
+      description: Only these fields can be changed. Email, status and student number are ignored if sent.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                firstName: { type: string, maxLength: 50 }
+                lastName: { type: string, maxLength: 50 }
+                phone: { type: string, maxLength: 20 }
+                address: { type: string, maxLength: 200 }
+                dateOfBirth: { type: string, format: date, example: "2004-03-21" }
+            example: { phone: "0771234567", address: 12 Galle Road, Colombo }
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/Student" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/me/courses:
+    get:
+      tags: [Me]
+      summary: My courses (students only)
+      responses:
+        "200":
+          description: The logged-in student's enrollments
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: string }
+                        enrolledAt: { type: string, format: date-time }
+                        course: { $ref: "#/components/schemas/Course" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /api/me/password:
+    post:
+      tags: [Me]
+      summary: Change my password
+      description: Needs the current password. Other devices are logged out; this one stays logged in.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [currentPassword, newPassword]
+              properties:
+                currentPassword: { type: string }
+                newPassword: { type: string, minLength: 8, maxLength: 100 }
+      responses:
+        "200":
+          description: Password changed
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: { type: string, example: Password changed }
+        "400":
+          description: Validation error, or the current password is wrong (`WRONG_PASSWORD`)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /api/health:
+    get:
+      tags: [Health]
+      summary: Health check (used by Docker)
+      security: []
+      responses:
+        "200":
+          description: App and database are up
+          content:
+            application/json:
+              example: { status: ok, database: up }
+        "503":
+          description: The database can't be reached
+          content:
+            application/json:
+              example: { status: error, database: down }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: The `accessToken` from `POST /api/auth/login`
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: sms_access
+      description: Set automatically by `POST /api/auth/login`
+
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema: { type: string }
+    Page:
+      name: page
+      in: query
+      schema: { type: integer, minimum: 1, default: 1 }
+    PageSize:
+      name: pageSize
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 10 }
+
+  responses:
+    ValidationError:
+      description: The input is invalid (`VALIDATION_ERROR` or `INVALID_JSON`)
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example:
+            error:
+              code: VALIDATION_ERROR
+              message: Some fields are invalid
+              details: { email: [Enter a valid email address] }
+    Unauthorized:
+      description: Not logged in, or the token is invalid or expired (`UNAUTHORIZED`)
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Forbidden:
+      description: Logged in, but this role isn't allowed (`FORBIDDEN`)
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    NotFound:
+      description: Not found (`NOT_FOUND`)
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Conflict:
+      description: Conflicts with existing data, for example a duplicate email or course code
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+
+  schemas:
+    Error:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            code: { type: string, example: NOT_FOUND }
+            message: { type: string }
+            details: { description: Extra information, for example field errors }
+
+    Role:
+      type: string
+      enum: [ADMIN, STUDENT]
+    StudentStatus:
+      type: string
+      enum: [ACTIVE, INACTIVE, GRADUATED]
+    CourseStatus:
+      type: string
+      enum: [ACTIVE, ARCHIVED]
+
+    PageMeta:
+      type: object
+      properties:
+        page: { type: integer, example: 1 }
+        pageSize: { type: integer, example: 10 }
+        total: { type: integer, example: 20 }
+        totalPages: { type: integer, example: 2 }
+
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, format: email }
+        password: { type: string }
+    LoginResponse:
+      type: object
+      properties:
+        accessToken: { type: string }
+        user:
+          type: object
+          properties:
+            id: { type: string }
+            email: { type: string, format: email }
+            role: { $ref: "#/components/schemas/Role" }
+
+    Student:
+      type: object
+      properties:
+        id: { type: string }
+        userId: { type: string }
+        studentNo: { type: string, example: STU0001 }
+        firstName: { type: string }
+        lastName: { type: string }
+        email: { type: string, format: email }
+        phone: { type: [string, "null"] }
+        address: { type: [string, "null"] }
+        dateOfBirth: { type: [string, "null"], format: date-time }
+        status: { $ref: "#/components/schemas/StudentStatus" }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    StudentListItem:
+      allOf:
+        - $ref: "#/components/schemas/Student"
+        - type: object
+          properties:
+            enrollmentCount: { type: integer }
+    StudentDetail:
+      allOf:
+        - $ref: "#/components/schemas/Student"
+        - type: object
+          properties:
+            enrollments:
+              type: array
+              items:
+                type: object
+                properties:
+                  id: { type: string }
+                  enrolledAt: { type: string, format: date-time }
+                  course: { $ref: "#/components/schemas/Course" }
+    StudentCreate:
+      type: object
+      required: [firstName, lastName, email, password]
+      properties:
+        firstName: { type: string, maxLength: 50 }
+        lastName: { type: string, maxLength: 50 }
+        email: { type: string, format: email }
+        password: { type: string, minLength: 8, maxLength: 100 }
+        phone: { type: string, maxLength: 20 }
+        address: { type: string, maxLength: 200 }
+        dateOfBirth: { type: string, format: date, example: "2004-03-21" }
+        status: { $ref: "#/components/schemas/StudentStatus" }
+    StudentUpdate:
+      type: object
+      description: Any subset of the create fields. An empty string clears phone, address or dateOfBirth.
+      properties:
+        firstName: { type: string, maxLength: 50 }
+        lastName: { type: string, maxLength: 50 }
+        email: { type: string, format: email }
+        password: { type: string, minLength: 8, maxLength: 100 }
+        phone: { type: string, maxLength: 20 }
+        address: { type: string, maxLength: 200 }
+        dateOfBirth: { type: string, format: date }
+        status: { $ref: "#/components/schemas/StudentStatus" }
+
+    Course:
+      type: object
+      properties:
+        id: { type: string }
+        code: { type: string, example: CS101 }
+        title: { type: string }
+        description: { type: [string, "null"] }
+        credits: { type: integer }
+        capacity: { type: integer }
+        status: { $ref: "#/components/schemas/CourseStatus" }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    CourseListItem:
+      allOf:
+        - $ref: "#/components/schemas/Course"
+        - type: object
+          properties:
+            enrollmentCount: { type: integer }
+    CourseDetail:
+      allOf:
+        - $ref: "#/components/schemas/Course"
+        - type: object
+          properties:
+            enrollments:
+              type: array
+              items:
+                type: object
+                properties:
+                  id: { type: string }
+                  enrolledAt: { type: string, format: date-time }
+                  student:
+                    type: object
+                    properties:
+                      id: { type: string }
+                      studentNo: { type: string }
+                      firstName: { type: string }
+                      lastName: { type: string }
+    CourseCreate:
+      type: object
+      required: [code, title, credits, capacity]
+      properties:
+        code: { type: string, pattern: "^[A-Za-z0-9-]{2,12}$", description: Saved in upper case }
+        title: { type: string, maxLength: 120 }
+        description: { type: string, maxLength: 1000 }
+        credits: { type: integer, minimum: 1, maximum: 30 }
+        capacity: { type: integer, minimum: 1, maximum: 1000 }
+        status: { $ref: "#/components/schemas/CourseStatus" }
+    CourseUpdate:
+      type: object
+      description: Any subset of the create fields
+      properties:
+        code: { type: string, pattern: "^[A-Za-z0-9-]{2,12}$" }
+        title: { type: string, maxLength: 120 }
+        description: { type: string, maxLength: 1000 }
+        credits: { type: integer, minimum: 1, maximum: 30 }
+        capacity: { type: integer, minimum: 1, maximum: 1000 }
+        status: { $ref: "#/components/schemas/CourseStatus" }
+
+    Enrollment:
+      type: object
+      properties:
+        id: { type: string }
+        studentId: { type: string }
+        courseId: { type: string }
+        enrolledAt: { type: string, format: date-time }
+        course:
+          type: object
+          properties:
+            id: { type: string }
+            code: { type: string }
+            title: { type: string }
+
+    Stats:
+      type: object
+      properties:
+        totalStudents: { type: integer }
+        activeStudents: { type: integer }
+        totalCourses: { type: integer }
+        activeCourses: { type: integer }
+        totalEnrollments: { type: integer }
+        recentStudents:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string }
+              studentNo: { type: string }
+              firstName: { type: string }
+              lastName: { type: string }
+              createdAt: { type: string, format: date-time }
+        topCourses:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string }
+              code: { type: string }
+              title: { type: string }
+              capacity: { type: integer }
+              enrollmentCount: { type: integer }
