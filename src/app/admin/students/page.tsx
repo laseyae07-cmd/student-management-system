@@ -2,10 +2,23 @@
 
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
+import { Search, UserPlus, Users } from "lucide-react";
 import { apiFetch } from "@/lib/api-client";
 import { errorMessage } from "@/lib/form-errors";
 import type { CourseListItem, Paginated, StudentListItem } from "@/lib/types";
-import { ErrorMessage, Input, PageHeader, Pagination, Select, StatusBadge, buttonStyles } from "@/components/ui";
+import {
+  Avatar,
+  EmptyState,
+  ErrorMessage,
+  IdText,
+  Input,
+  PageHeader,
+  Pagination,
+  Select,
+  StatusBadge,
+  buttonStyles,
+  tableStyles,
+} from "@/components/ui";
 
 export default function StudentsPage() {
   const [searchText, setSearchText] = useState(""); // what's typed in the box
@@ -50,22 +63,27 @@ export default function StudentsPage() {
     <div>
       <PageHeader
         title="Students"
+        description={result ? `${result.meta.total} ${result.meta.total === 1 ? "student" : "students"}` : undefined}
         action={
           <Link href="/admin/students/new" className={buttonStyles.primary}>
+            <UserPlus className="size-4" aria-hidden />
             Add student
           </Link>
         }
       />
 
-      <div className="mb-4 flex flex-col gap-3 md:flex-row md:items-end">
+      <div className="mb-4 flex flex-col gap-3 md:flex-row md:items-center">
         <form onSubmit={handleSearch} className="flex flex-1 gap-2">
-          <Input
-            value={searchText}
-            onChange={(e) => setSearchText(e.target.value)}
-            placeholder="Search by name, student no. or email"
-            aria-label="Search students"
-            className="mt-0"
-          />
+          <div className="relative flex-1">
+            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted" aria-hidden />
+            <Input
+              value={searchText}
+              onChange={(e) => setSearchText(e.target.value)}
+              placeholder="Search by name, student number or email"
+              aria-label="Search students"
+              className="pl-9"
+            />
+          </div>
           <button type="submit" className={buttonStyles.secondary}>
             Search
           </button>
@@ -77,7 +95,7 @@ export default function StudentsPage() {
             setStatus(e.target.value);
             setPage(1);
           }}
-          className="mt-0 md:w-40"
+          className="md:w-40"
         >
           <option value="">All statuses</option>
           <option value="ACTIVE">Active</option>
@@ -91,12 +109,12 @@ export default function StudentsPage() {
             setCourseId(e.target.value);
             setPage(1);
           }}
-          className="mt-0 md:w-56"
+          className="md:w-60"
         >
           <option value="">All courses</option>
           {courses.map((c) => (
             <option key={c.id} value={c.id}>
-              {c.code} · {c.title}
+              {c.code} {c.title}
             </option>
           ))}
         </Select>
@@ -104,46 +122,54 @@ export default function StudentsPage() {
 
       <ErrorMessage message={error} />
 
-      {!result && !error && <p className="text-gray-500">Loading...</p>}
+      {!result && !error && <p className="text-muted">Loading...</p>}
 
       {result && (
         <>
-          <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white shadow-sm">
-            <table className="min-w-full text-left text-sm">
-              <thead className="bg-gray-50 text-gray-600">
-                <tr>
-                  <th className="px-4 py-3 font-medium">Student no.</th>
-                  <th className="px-4 py-3 font-medium">Name</th>
-                  <th className="px-4 py-3 font-medium">Email</th>
-                  <th className="px-4 py-3 font-medium">Courses</th>
-                  <th className="px-4 py-3 font-medium">Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-100">
-                {result.data.map((s) => (
-                  <tr key={s.id} className="hover:bg-gray-50">
-                    <td className="whitespace-nowrap px-4 py-3 text-gray-500">{s.studentNo}</td>
-                    <td className="whitespace-nowrap px-4 py-3">
-                      <Link href={`/admin/students/${s.id}`} className="font-medium text-blue-600 hover:underline">
-                        {s.firstName} {s.lastName}
-                      </Link>
-                    </td>
-                    <td className="px-4 py-3 text-gray-600">{s.email}</td>
-                    <td className="px-4 py-3">{s.enrollmentCount}</td>
-                    <td className="px-4 py-3">
-                      <StatusBadge status={s.status} />
-                    </td>
-                  </tr>
-                ))}
-                {result.data.length === 0 && (
+          <div className={tableStyles.wrapper}>
+            {result.data.length === 0 ? (
+              <EmptyState icon={<Users className="size-5" />} title="No students found">
+                Try a different search or clear the filters.
+              </EmptyState>
+            ) : (
+              <table className={tableStyles.table}>
+                <thead className={tableStyles.head}>
                   <tr>
-                    <td colSpan={5} className="px-4 py-8 text-center text-gray-500">
-                      No students match your search.
-                    </td>
+                    <th className={tableStyles.th}>Student</th>
+                    <th className={tableStyles.th}>Student no.</th>
+                    <th className={`${tableStyles.th} hidden sm:table-cell`}>Courses</th>
+                    <th className={tableStyles.th}>Status</th>
                   </tr>
-                )}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {result.data.map((s) => (
+                    <tr key={s.id} className={tableStyles.row}>
+                      <td className={tableStyles.td}>
+                        <div className="flex items-center gap-3">
+                          <Avatar name={`${s.firstName} ${s.lastName}`} />
+                          <div className="min-w-0">
+                            <Link
+                              href={`/admin/students/${s.id}`}
+                              className="font-medium whitespace-nowrap hover:text-brand-700 hover:underline"
+                            >
+                              {s.firstName} {s.lastName}
+                            </Link>
+                            <p className="truncate text-xs text-muted">{s.email}</p>
+                          </div>
+                        </div>
+                      </td>
+                      <td className={`${tableStyles.td} whitespace-nowrap`}>
+                        <IdText>{s.studentNo}</IdText>
+                      </td>
+                      <td className={`${tableStyles.td} hidden sm:table-cell`}>{s.enrollmentCount}</td>
+                      <td className={tableStyles.td}>
+                        <StatusBadge status={s.status} />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
           </div>
           <Pagination meta={result.meta} onPageChange={setPage} />
         </>

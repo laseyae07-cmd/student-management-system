@@ -1,5 +1,29 @@
 @import "tailwindcss";
 
+/* Design tokens: one place for the colours and font used everywhere */
+@theme {
+  --font-sans: "Lexend Variable", ui-sans-serif, system-ui, sans-serif;
+
+  --color-register: #0e3b43; /* deep green: sidebar and login panel */
+  --color-brand-50: #eaf5f3;
+  --color-brand-100: #cfe8e3;
+  --color-brand-600: #13756a; /* buttons and links */
+  --color-brand-700: #0f5e55;
+  --color-marigold-100: #fcebcf;
+  --color-marigold-400: #f0a43a; /* the one accent colour */
+  --color-marigold-700: #8a5a12;
+  --color-paper: #f3f6f5; /* page background */
+  --color-line: #dce4e2; /* borders */
+  --color-ink: #1a2b2e; /* main text */
+  --color-muted: #5b6b6e; /* secondary text */
+}
+
 body {
-  @apply bg-gray-50 text-gray-900 antialiased;
+  @apply bg-paper text-ink antialiased;
+  font-feature-settings: "ss01";
+}
+
+/* Numbers line up in tables */
+table {
+  font-variant-numeric: tabular-nums;
 }

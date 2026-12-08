@@ -47,7 +47,7 @@ export function ChangePasswordForm() {
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid gap-4">
         <Field label="Current password" error={fieldErrors.currentPassword}>
           <Input
             name="currentPassword"

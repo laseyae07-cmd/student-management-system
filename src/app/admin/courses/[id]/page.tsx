@@ -3,11 +3,33 @@
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
+import { ArrowLeft, Trash2, Users } from "lucide-react";
 import { apiFetch, ApiClientError } from "@/lib/api-client";
 import { errorMessage } from "@/lib/form-errors";
 import type { CourseDetail } from "@/lib/types";
-import { Card, ErrorMessage, PageHeader, StatusBadge, SuccessMessage, buttonStyles } from "@/components/ui";
+import {
+  Avatar,
+  CapacityMeter,
+  Card,
+  CodeChip,
+  EmptyState,
+  ErrorMessage,
+  IdText,
+  PageHeader,
+  StatusBadge,
+  SuccessMessage,
+  buttonStyles,
+} from "@/components/ui";
 import { CourseForm } from "@/components/course-form";
+
+function BackLink() {
+  return (
+    <Link href="/admin/courses" className={`${buttonStyles.link} mb-4 inline-flex items-center gap-1.5`}>
+      <ArrowLeft className="size-4" aria-hidden />
+      Courses
+    </Link>
+  );
+}
 
 export default function CourseDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -58,75 +80,96 @@ export default function CourseDetailPage() {
   if (notFound) {
     return (
       <div>
-        <PageHeader title="Course not found" />
-        <Link href="/admin/courses" className={buttonStyles.link}>
-          Back to courses
-        </Link>
+        <BackLink />
+        <PageHeader title="Course not found" description="This course may have been deleted." />
       </div>
     );
   }
 
   if (!course) {
-    return error ? <ErrorMessage message={error} /> : <p className="text-gray-500">Loading...</p>;
+    return error ? <ErrorMessage message={error} /> : <p className="text-muted">Loading...</p>;
   }
 
   return (
-    <div className="max-w-4xl space-y-6">
+    <div>
+      <BackLink />
       <PageHeader
-        title={`${course.code} · ${course.title}`}
-        subtitle={`${course.enrollments.length} of ${course.capacity} places taken · ${course.credits} credits`}
+        title={course.title}
+        meta={
+          <>
+            <CodeChip code={course.code} />
+            <span>{course.credits} credits</span>
+            <StatusBadge status={course.status} />
+          </>
+        }
         action={
-          <div className="flex gap-2">
-            <Link href="/admin/courses" className={buttonStyles.secondary}>
-              Back
-            </Link>
-            <button onClick={handleDelete} className={buttonStyles.danger}>
-              Delete course
-            </button>
-          </div>
+          <button onClick={handleDelete} className={buttonStyles.danger}>
+            <Trash2 className="size-4" aria-hidden />
+            Delete course
+          </button>
         }
       />
 
-      <ErrorMessage message={error} />
-      <SuccessMessage message={success} />
+      <div className="mb-6 space-y-3 empty:hidden">
+        <ErrorMessage message={error} />
+        <SuccessMessage message={success} />
+      </div>
 
-      <Card title="Enrolled students">
-        {course.enrollments.length === 0 ? (
-          <p className="text-sm text-gray-500">
-            No students yet. Enroll students from their own page (Students → choose a student).
-          </p>
-        ) : (
-          <ul className="divide-y divide-gray-100">
-            {course.enrollments.map((e) => (
-              <li key={e.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
-                <span>
-                  <Link href={`/admin/students/${e.student.id}`} className="font-medium text-blue-600 hover:underline">
-                    {e.student.firstName} {e.student.lastName}
-                  </Link>{" "}
-                  <span className="text-gray-500">{e.student.studentNo}</span>
-                </span>
-                <button onClick={() => handleRemoveEnrollment(e.id)} className="text-sm text-red-600 hover:underline">
-                  Remove
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Card>
-
-      <Card title="Course details">
-        <div className="mb-4">
-          <StatusBadge status={course.status} />
+      <div className="grid items-start gap-6 lg:grid-cols-5">
+        <div className="lg:col-span-3">
+          <Card title="Course details">
+            <CourseForm
+              key={course.id}
+              course={course}
+              onSaved={(updated) => {
+                setCourse({ ...course, ...updated });
+                setSuccess("Changes saved.");
+              }}
+            />
+          </Card>
         </div>
-        <CourseForm
-          key={course.id}
-          course={course}
-          onSaved={(updated) => {
-            setCourse({ ...course, ...updated });
-            setSuccess("Changes saved.");
-          }}
-        />
-      </Card>
+
+        <div className="lg:col-span-2">
+          <Card title="Enrolled students">
+            <div className="mb-4">
+              <CapacityMeter taken={course.enrollments.length} capacity={course.capacity} />
+            </div>
+            {course.enrollments.length === 0 ? (
+              <EmptyState icon={<Users className="size-5" />} title="No students yet">
+                Enroll students from their page under Students.
+              </EmptyState>
+            ) : (
+              <ul className="divide-y divide-line border-t border-line">
+                {course.enrollments.map((e) => {
+                  const name = `${e.student.firstName} ${e.student.lastName}`;
+                  return (
+                    <li key={e.id} className="flex items-center gap-3 py-2.5">
+                      <Avatar name={name} size="sm" />
+                      <div className="min-w-0 flex-1">
+                        <Link
+                          href={`/admin/students/${e.student.id}`}
+                          className="block truncate text-sm font-medium hover:text-brand-700 hover:underline"
+                        >
+                          {name}
+                        </Link>
+                        <p className="text-xs">
+                          <IdText>{e.student.studentNo}</IdText>
+                        </p>
+                      </div>
+                      <button
+                        onClick={() => handleRemoveEnrollment(e.id)}
+                        className="shrink-0 text-sm font-medium text-red-700 hover:underline"
+                      >
+                        Remove
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </Card>
+        </div>
+      </div>
     </div>
   );
 }
