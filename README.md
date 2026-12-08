@@ -245,9 +245,9 @@ docker-compose.yml       db + migrate + app
 - `develop`: integration branch
 - `feature/*`: one branch per feature, merged into `develop` through a pull request
 
-Feature branches: `feature/database`, `feature/auth`, `feature/admin-api`, `feature/admin-panel`, `feature/student-portal`, `feature/docker`, `feature/docs`. Commit messages follow Conventional Commits (`feat:`, `fix:`, `chore:`, `test:`, `docs:`).
+Feature branches: `feature/database`, `feature/auth`, `feature/admin-api`, `feature/admin-panel`, `feature/student-portal`, `feature/docker`, `feature/docs`, `feature/ui-refresh`, `feature/live-demo-link`, `feature/security-update`. Commit messages follow Conventional Commits (`feat:`, `fix:`, `chore:`, `test:`, `docs:`).
 
-Note: early in the project, `develop` was merged into `main` and then deleted by mistake (PR #2), so the auth feature (PR #3) was merged straight into `main`. `develop` was then recreated from `main`, and every later feature went through `develop` as intended. The final release is a pull request from `develop` to `main`.
+Note: early in the project, `develop` was merged into `main` and then deleted by mistake (PR #2), so the auth feature (PR #3) was merged straight into `main`. `develop` was then recreated from `main`, and every later feature went through `develop` as intended. Later, `main` was merged back into `develop` (PR #12) and then deleted by mistake; it was restored at the same release commit, and both branches are now protected against deletion and force pushes. Releases are pull requests from `develop` to `main`, tagged `v1.0.0`, `v1.1.0` and `v1.1.1`.
 
 ## Design decisions
 
@@ -264,3 +264,4 @@ Note: early in the project, `develop` was merged into `main` and then deleted by
 - Unit tests for the validation and auth helpers, in addition to the API tests
 - Bulk enrollment and a "forgot password" email flow
 - Server-side rendering of list pages for faster first load
+- Upgrade to Prisma 7: `npm audit` reports issues in two packages used by the Prisma command-line tool (`deepmerge-ts`, `effect`). They only run during `prisma migrate` and `prisma generate`, not while the app handles requests, and are fixed in Prisma 7
