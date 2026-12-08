@@ -6,7 +6,9 @@ export const REFRESH_COOKIE = "sms_refresh";
 
 const baseOptions = {
   httpOnly: true, // JavaScript in the browser can't read it, which protects against XSS
-  secure: process.env.NODE_ENV === "production", // HTTPS only in production
+  // Send cookies over HTTPS only. On by default in production; set COOKIE_SECURE=false when the
+  // production build is served over plain http (for example docker compose on http://localhost)
+  secure: process.env.COOKIE_SECURE ? process.env.COOKIE_SECURE === "true" : process.env.NODE_ENV === "production",
   sameSite: "lax" as const, // not sent on cross-site form posts, which protects against CSRF
   path: "/",
 };
