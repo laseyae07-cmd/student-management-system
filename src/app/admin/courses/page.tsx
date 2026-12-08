@@ -2,10 +2,23 @@
 
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
+import { BookOpen, BookPlus, Search } from "lucide-react";
 import { apiFetch } from "@/lib/api-client";
 import { errorMessage } from "@/lib/form-errors";
 import type { CourseListItem, Paginated } from "@/lib/types";
-import { ErrorMessage, Input, PageHeader, Pagination, Select, StatusBadge, buttonStyles } from "@/components/ui";
+import {
+  CapacityMeter,
+  CodeChip,
+  EmptyState,
+  ErrorMessage,
+  Input,
+  PageHeader,
+  Pagination,
+  Select,
+  StatusBadge,
+  buttonStyles,
+  tableStyles,
+} from "@/components/ui";
 
 export default function CoursesPage() {
   const [searchText, setSearchText] = useState("");
@@ -38,22 +51,27 @@ export default function CoursesPage() {
     <div>
       <PageHeader
         title="Courses"
+        description={result ? `${result.meta.total} ${result.meta.total === 1 ? "course" : "courses"}` : undefined}
         action={
           <Link href="/admin/courses/new" className={buttonStyles.primary}>
+            <BookPlus className="size-4" aria-hidden />
             Add course
           </Link>
         }
       />
 
-      <div className="mb-4 flex flex-col gap-3 md:flex-row md:items-end">
+      <div className="mb-4 flex flex-col gap-3 md:flex-row md:items-center">
         <form onSubmit={handleSearch} className="flex flex-1 gap-2">
-          <Input
-            value={searchText}
-            onChange={(e) => setSearchText(e.target.value)}
-            placeholder="Search by code or title"
-            aria-label="Search courses"
-            className="mt-0"
-          />
+          <div className="relative flex-1">
+            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted" aria-hidden />
+            <Input
+              value={searchText}
+              onChange={(e) => setSearchText(e.target.value)}
+              placeholder="Search by code or title"
+              aria-label="Search courses"
+              className="pl-9"
+            />
+          </div>
           <button type="submit" className={buttonStyles.secondary}>
             Search
           </button>
@@ -65,7 +83,7 @@ export default function CoursesPage() {
             setStatus(e.target.value);
             setPage(1);
           }}
-          className="mt-0 md:w-40"
+          className="md:w-40"
         >
           <option value="">All statuses</option>
           <option value="ACTIVE">Active</option>
@@ -75,48 +93,51 @@ export default function CoursesPage() {
 
       <ErrorMessage message={error} />
 
-      {!result && !error && <p className="text-gray-500">Loading...</p>}
+      {!result && !error && <p className="text-muted">Loading...</p>}
 
       {result && (
         <>
-          <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white shadow-sm">
-            <table className="min-w-full text-left text-sm">
-              <thead className="bg-gray-50 text-gray-600">
-                <tr>
-                  <th className="px-4 py-3 font-medium">Code</th>
-                  <th className="px-4 py-3 font-medium">Title</th>
-                  <th className="px-4 py-3 font-medium">Credits</th>
-                  <th className="px-4 py-3 font-medium">Enrolled</th>
-                  <th className="px-4 py-3 font-medium">Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-100">
-                {result.data.map((c) => (
-                  <tr key={c.id} className="hover:bg-gray-50">
-                    <td className="whitespace-nowrap px-4 py-3 font-medium">{c.code}</td>
-                    <td className="px-4 py-3">
-                      <Link href={`/admin/courses/${c.id}`} className="font-medium text-blue-600 hover:underline">
-                        {c.title}
-                      </Link>
-                    </td>
-                    <td className="px-4 py-3">{c.credits}</td>
-                    <td className="whitespace-nowrap px-4 py-3">
-                      {c.enrollmentCount} / {c.capacity}
-                    </td>
-                    <td className="px-4 py-3">
-                      <StatusBadge status={c.status} />
-                    </td>
-                  </tr>
-                ))}
-                {result.data.length === 0 && (
+          <div className={tableStyles.wrapper}>
+            {result.data.length === 0 ? (
+              <EmptyState icon={<BookOpen className="size-5" />} title="No courses found">
+                Try a different search or clear the filter.
+              </EmptyState>
+            ) : (
+              <table className={tableStyles.table}>
+                <thead className={tableStyles.head}>
                   <tr>
-                    <td colSpan={5} className="px-4 py-8 text-center text-gray-500">
-                      No courses match your search.
-                    </td>
+                    <th className={tableStyles.th}>Course</th>
+                    <th className={`${tableStyles.th} hidden sm:table-cell`}>Credits</th>
+                    <th className={tableStyles.th}>Places taken</th>
+                    <th className={tableStyles.th}>Status</th>
                   </tr>
-                )}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {result.data.map((c) => (
+                    <tr key={c.id} className={tableStyles.row}>
+                      <td className={tableStyles.td}>
+                        <div className="flex items-center gap-3">
+                          <CodeChip code={c.code} />
+                          <Link
+                            href={`/admin/courses/${c.id}`}
+                            className="font-medium hover:text-brand-700 hover:underline"
+                          >
+                            {c.title}
+                          </Link>
+                        </div>
+                      </td>
+                      <td className={`${tableStyles.td} hidden sm:table-cell`}>{c.credits}</td>
+                      <td className={tableStyles.td}>
+                        <CapacityMeter taken={c.enrollmentCount} capacity={c.capacity} />
+                      </td>
+                      <td className={tableStyles.td}>
+                        <StatusBadge status={c.status} />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
           </div>
           <Pagination meta={result.meta} onPageChange={setPage} />
         </>

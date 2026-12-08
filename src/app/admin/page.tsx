@@ -1,18 +1,22 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { BookOpen, BookPlus, GraduationCap, Library, UserPlus, Users } from "lucide-react";
 import { apiFetch } from "@/lib/api-client";
 import { errorMessage } from "@/lib/form-errors";
 import type { Stats } from "@/lib/types";
-import { Card, ErrorMessage, PageHeader } from "@/components/ui";
+import { Avatar, CapacityMeter, Card, CodeChip, ErrorMessage, IdText, PageHeader, buttonStyles } from "@/components/ui";
 
-function StatCard({ label, value, note }: { label: string; value: number; note?: string }) {
+function Stat({ icon, label, value, note }: { icon: ReactNode; label: string; value: number | string; note?: string }) {
   return (
-    <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
-      <p className="text-sm text-gray-500">{label}</p>
-      <p className="mt-1 text-3xl font-bold">{value}</p>
-      {note && <p className="mt-1 text-xs text-gray-500">{note}</p>}
+    <div className="bg-white p-5">
+      <div className="flex items-center gap-2 text-sm text-muted">
+        <span className="text-brand-600">{icon}</span>
+        {label}
+      </div>
+      <p className="mt-2 text-3xl font-semibold tracking-tight tabular-nums">{value}</p>
+      {note && <p className="mt-1 text-xs text-muted">{note}</p>}
     </div>
   );
 }
@@ -27,59 +31,82 @@ export default function AdminDashboard() {
       .catch((err) => setError(errorMessage(err)));
   }, []);
 
+  const average = stats && stats.totalStudents ? (stats.totalEnrollments / stats.totalStudents).toFixed(1) : "0";
+
   return (
     <div>
-      <PageHeader title="Dashboard" subtitle="An overview of students, courses and enrollments" />
+      <PageHeader
+        title="Dashboard"
+        description="Students, courses and enrollments at a glance."
+        action={
+          <>
+            <Link href="/admin/courses/new" className={buttonStyles.secondary}>
+              <BookPlus className="size-4" aria-hidden />
+              Add course
+            </Link>
+            <Link href="/admin/students/new" className={buttonStyles.primary}>
+              <UserPlus className="size-4" aria-hidden />
+              Add student
+            </Link>
+          </>
+        }
+      />
       <ErrorMessage message={error} />
 
-      {!stats && !error && <p className="text-gray-500">Loading...</p>}
+      {!stats && !error && <p className="text-muted">Loading...</p>}
 
       {stats && (
         <div className="space-y-6">
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <StatCard label="Students" value={stats.totalStudents} note={`${stats.activeStudents} active`} />
-            <StatCard label="Courses" value={stats.totalCourses} note={`${stats.activeCourses} active`} />
-            <StatCard label="Enrollments" value={stats.totalEnrollments} />
-            <StatCard
-              label="Avg. courses per student"
-              value={stats.totalStudents ? Math.round((stats.totalEnrollments / stats.totalStudents) * 10) / 10 : 0}
-            />
+          {/* One strip divided into four parts (the 1px gaps show the border colour behind) */}
+          <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-line bg-line lg:grid-cols-4">
+            <Stat icon={<Users className="size-4" />} label="Students" value={stats.totalStudents} note={`${stats.activeStudents} active`} />
+            <Stat icon={<BookOpen className="size-4" />} label="Courses" value={stats.totalCourses} note={`${stats.activeCourses} open for enrollment`} />
+            <Stat icon={<Library className="size-4" />} label="Enrollments" value={stats.totalEnrollments} />
+            <Stat icon={<GraduationCap className="size-4" />} label="Courses per student" value={average} note="on average" />
           </div>
 
           <div className="grid gap-6 lg:grid-cols-2">
-            <Card title="Newest students">
-              <ul className="divide-y divide-gray-100">
+            <Card
+              title="Newest students"
+              action={
+                <Link href="/admin/students" className={buttonStyles.link}>
+                  View all
+                </Link>
+              }
+            >
+              <ul className="-my-2 divide-y divide-line">
                 {stats.recentStudents.map((s) => (
-                  <li key={s.id} className="flex items-center justify-between py-2 text-sm">
-                    <Link href={`/admin/students/${s.id}`} className="font-medium text-blue-600 hover:underline">
+                  <li key={s.id} className="flex items-center gap-3 py-2.5">
+                    <Avatar name={`${s.firstName} ${s.lastName}`} size="sm" />
+                    <Link href={`/admin/students/${s.id}`} className="min-w-0 flex-1 truncate font-medium hover:text-brand-700 hover:underline">
                       {s.firstName} {s.lastName}
                     </Link>
-                    <span className="text-gray-500">{s.studentNo}</span>
+                    <IdText>{s.studentNo}</IdText>
                   </li>
                 ))}
               </ul>
             </Card>
 
-            <Card title="Most popular courses">
-              <ul className="space-y-3">
-                {stats.topCourses.map((c) => {
-                  const percent = Math.min(100, Math.round((c.enrollmentCount / c.capacity) * 100));
-                  return (
-                    <li key={c.id} className="text-sm">
-                      <div className="flex justify-between">
-                        <Link href={`/admin/courses/${c.id}`} className="font-medium text-blue-600 hover:underline">
-                          {c.code} · {c.title}
-                        </Link>
-                        <span className="text-gray-500">
-                          {c.enrollmentCount}/{c.capacity}
-                        </span>
-                      </div>
-                      <div className="mt-1 h-2 rounded-full bg-gray-100">
-                        <div className="h-2 rounded-full bg-blue-500" style={{ width: `${percent}%` }} />
-                      </div>
-                    </li>
-                  );
-                })}
+            <Card
+              title="Most popular courses"
+              action={
+                <Link href="/admin/courses" className={buttonStyles.link}>
+                  View all
+                </Link>
+              }
+            >
+              <ul className="space-y-4">
+                {stats.topCourses.map((c) => (
+                  <li key={c.id}>
+                    <div className="mb-1.5 flex items-center gap-2">
+                      <CodeChip code={c.code} />
+                      <Link href={`/admin/courses/${c.id}`} className="truncate text-sm font-medium hover:text-brand-700 hover:underline">
+                        {c.title}
+                      </Link>
+                    </div>
+                    <CapacityMeter taken={c.enrollmentCount} capacity={c.capacity} />
+                  </li>
+                ))}
               </ul>
             </Card>
           </div>
