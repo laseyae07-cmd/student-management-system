@@ -4,6 +4,9 @@ A full-stack web app where admins manage students, courses and enrollments, and 
 
 Technical assessment for **YMBA FutureGen**.
 
+**Live demo:** https://student-management-system-alpha-sepia.vercel.app (log in with the [test accounts](#test-login-credentials))<br>
+**API docs:** https://student-management-system-alpha-sepia.vercel.app/docs
+
 ![Admin dashboard](docs/screenshots/admin-dashboard.png)
 
 ## Contents
